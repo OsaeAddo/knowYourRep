@@ -1,0 +1,129 @@
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select, func, update
+
+from app.core.database import get_db
+from app.core.security import get_client_ip, hash_ip, require_ghana_ip
+from app.models.models import Official, Rating
+from app.schemas.schemas import (
+    MessageOut, PaginatedRatings, RatingCreate, RatingOut
+)
+
+router = APIRouter(prefix="/officials/{official_id}/ratings", tags=["ratings"])
+
+
+async def _get_active_official(official_id: int, db: AsyncSession) -> Official:
+    result = await db.execute(
+        select(Official).where(Official.id == official_id, Official.is_active == True)
+    )
+    official = result.scalar_one_or_none()
+    if not official:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Official not found")
+    return official
+
+
+async def _recompute_aggregates(official_id: int, db: AsyncSession) -> None:
+    """Recompute and cache rating averages on the Official row."""
+    agg = (
+        await db.execute(
+            select(
+                func.count(Rating.id),
+                func.avg(Rating.score_overall),
+                func.avg(Rating.score_development),
+                func.avg(Rating.score_visibility),
+                func.avg(Rating.score_responsiveness),
+            ).where(Rating.official_id == official_id, Rating.is_flagged == False)
+        )
+    ).one()
+
+    await db.execute(
+        update(Official)
+        .where(Official.id == official_id)
+        .values(
+            rating_count=agg[0] or 0,
+            rating_avg_overall=round(float(agg[1]), 2) if agg[1] else None,
+            rating_avg_development=round(float(agg[2]), 2) if agg[2] else None,
+            rating_avg_visibility=round(float(agg[3]), 2) if agg[3] else None,
+            rating_avg_responsiveness=round(float(agg[4]), 2) if agg[4] else None,
+        )
+    )
+
+
+@router.post("", response_model=RatingOut, status_code=status.HTTP_201_CREATED)
+async def submit_rating(
+    official_id: int,
+    payload: RatingCreate,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+    country_code: str = Depends(require_ghana_ip),
+):
+    official = await _get_active_official(official_id, db)
+
+    ip = get_client_ip(request)
+    ip_hash = hash_ip(ip)
+
+    # Check duplicate: one rating per IP per official
+    existing = (
+        await db.execute(
+            select(Rating.id).where(
+                Rating.official_id == official_id,
+                Rating.ip_hash == ip_hash,
+            )
+        )
+    ).scalar_one_or_none()
+
+    if existing:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already rated this official.",
+        )
+
+    rating = Rating(
+        official_id=official.id,
+        score_overall=payload.score_overall,
+        score_development=payload.score_development,
+        score_visibility=payload.score_visibility,
+        score_responsiveness=payload.score_responsiveness,
+        comment=payload.comment,
+        ip_hash=ip_hash,
+        country_code=country_code,
+    )
+    db.add(rating)
+    await db.flush()  # get rating.id before recompute
+    await _recompute_aggregates(official_id, db)
+    await db.refresh(rating)
+    return RatingOut.model_validate(rating)
+
+
+@router.get("", response_model=PaginatedRatings)
+async def list_ratings(
+    official_id: int,
+    page: int = Query(1, ge=1),
+    page_size: int = Query(10, ge=1, le=50),
+    db: AsyncSession = Depends(get_db),
+):
+    await _get_active_official(official_id, db)
+
+    base = select(Rating).where(
+        Rating.official_id == official_id,
+        Rating.is_flagged == False,
+    )
+
+    total = (
+        await db.execute(select(func.count()).select_from(base.subquery()))
+    ).scalar_one()
+
+    ratings = (
+        await db.execute(
+            base.order_by(Rating.created_at.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).scalars().all()
+
+    return PaginatedRatings(
+        total=total,
+        page=page,
+        page_size=page_size,
+        results=[RatingOut.model_validate(r) for r in ratings],
+    )
