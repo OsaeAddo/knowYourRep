@@ -29,14 +29,13 @@ knowyourrep/
 
 ## Setup
 
-### 1. Clone and install
+### 1. Clone and install(ensure uv is already installed on your system)
 
 ```bash
 git clone <your-repo>
 cd knowyourrep
-python -m venv venv
-source venv/bin/activate        # Windows: venv\Scripts\activate
-pip install -r requirements.txt
+uv venv
+uv sync
 ```
 
 ### 2. Configure environment
@@ -49,7 +48,6 @@ cp .env.example .env
 Minimum required values in `.env`:
 
 ```environment
-
 DATABASE_URL=postgresql+asyncpg://user:password@localhost:5432/knowyourrep
 ADMIN_SECRET_KEY=your-long-random-secret
 ```
@@ -67,6 +65,7 @@ createdb knowyourrep
 ### 4. Run migrations
 
 ```bash
+alembic revisions --autogenerate -m "describe what changed"
 alembic upgrade head
 ```
 
