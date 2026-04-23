@@ -7,7 +7,7 @@ from slowapi.errors import RateLimitExceeded
 import logging
 
 from app.core.config import get_settings
-from app.core.database import engine, Base
+from app.core.database import get_engine, Base
 from app.routers.router import api_router
 
 settings = get_settings()
@@ -27,10 +27,10 @@ logger = logging.getLogger(__name__)
 async def lifespan(app: FastAPI):
     # Create tables on startup if they don't exist
     # In production, use Alembic migrations instead
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    # async with get_engine().begin() as conn:
+    #     await conn.run_sync(Base.metadata.create_all)
     yield
-    await engine.dispose()
+    await get_engine().dispose()
 
 
 app = FastAPI(
@@ -57,8 +57,6 @@ app.add_middleware(
 
 # Routers
 app.include_router(api_router, prefix="/api/v1")
-
-
 
 @app.get("/", tags=["health"])
 async def root():
