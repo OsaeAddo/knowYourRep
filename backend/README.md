@@ -6,25 +6,37 @@ Ghana public office accountability platform. Citizen ratings for MMDCEs.
 
 ```txt
 knowyourrep/
-├── app/
-│   ├── core/
-│   │   ├── config.py        # Settings from .env
-│   │   ├── database.py      # SQLAlchemy async engine + session
-│   │   └── security.py      # Admin auth, IP hashing, geo-gate
-│   ├── models/
-│   │   └── models.py        # SQLAlchemy ORM models
-│   ├── routers/
-│   │   ├── officials.py     # GET /officials — public directory
-│   │   ├── ratings.py       # POST/GET ratings — geo-gated
-│   │   └── admin.py         # Admin CRUD — key-protected
-│   ├── schemas/
-│   │   └── schemas.py       # Pydantic request/response models
-│   └── main.py              # App entry point
-├── alembic/                 # Database migrations
-├── seed_db.py               # One-time data seed script
-├── knowyourrep_mmdces.csv   # Source data (261 MMDCEs)
-├── requirements.txt
-└── .env.example
+├── .env                          # Secret config values (not committed)
+├── .env.example                  # Template showing what .env needs
+├── .python-version               # Pins Python version for uv
+├── pyproject.toml                # Project metadata & dependencies (uv)
+├── uv.lock                       # uv's lockfile (like package-lock.json)
+├── README.md                     # Project documentation
+├── seed_db.py                    # One-time script to populate the DB
+├── knowyourrep_mmdces.csv        # Source data: Ghana MMDCEs directory
+│
+├── alembic.ini                   # Alembic config (placeholder URL, safe to commit)
+├── alembic/
+│   ├── env.py                    # Migration runner (overrides URL from .env)
+│   ├── script.py.mako            # Template for generating migration files
+│   └── versions/
+│       └── 34b82db8071d_initial_schema.py  # Auto-generated initial migration
+│
+└── app/
+    ├── main.py                   # FastAPI app entry point
+    ├── core/
+    │   ├── config.py             # Settings loader (reads .env via pydantic-settings)
+    │   ├── database.py           # Async SQLAlchemy engine & session (lazy-initialized)
+    │   └── security.py           # Auth, IP hashing, geo-gating
+    ├── models/
+    │   └── models.py             # SQLAlchemy ORM table definitions
+    ├── schemas/
+    │   └── schemas.py            # Pydantic request/response shapes
+    └── routers/
+        ├── router.py             # Assembles all routers into one api_router
+        ├── officials.py          # Public: list/filter/search officials
+        ├── ratings.py            # Public: submit & view ratings
+        └── admin.py              # Protected: CRUD officials, moderate ratings
 ```
 
 ## Setup
