@@ -1,6 +1,10 @@
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 from sqlalchemy.orm import DeclarativeBase
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 class Base(DeclarativeBase):
     pass
 
@@ -34,10 +38,12 @@ def get_session_factory():
 async def get_db() -> AsyncSession:
     async with get_session_factory()() as session:
         try:
+            logger.debug("Database session started")
             yield session
             await session.commit()
         except Exception:
             await session.rollback()
+            logger.error("Error occurred while accessing database", exc_info=True)
             raise
         finally:
             await session.close()
