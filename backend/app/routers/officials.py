@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, or_
 from sqlalchemy.orm import selectinload
+import logging
 
 from app.core.database import get_db
 from app.models.models import Official, Region, Rating
@@ -9,6 +10,7 @@ from app.schemas.schemas import OfficialDetail, OfficialSummary, PaginatedOffici
 
 router = APIRouter(prefix="/officials", tags=["officials"])
 
+logger = logging.getLogger(__name__)
 
 @router.get("", response_model=PaginatedOfficials)
 async def list_officials(
