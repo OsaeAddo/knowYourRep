@@ -20,8 +20,8 @@ class Settings(BaseSettings):
     def allowed_countries_list(self) -> list[str]:
         return [c.strip().upper() for c in self.allowed_countries.split(",")]
 
-    class Config:
-        env_file = ".env"
+    # class Config:
+    #     env_file = ".env"
 
 
 @lru_cache
