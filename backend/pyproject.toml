@@ -5,11 +5,15 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "aioredis>=2.0.1",
     "alembic>=1.18.4",
     "asyncpg>=0.31.0",
+    "fastapi-cache2>=0.2.2",
     "fastapi[standard-no-fastapi-cloud-cli]>=0.136.0",
+    "prometheus-client>=0.25.0",
     "psycopg2-binary>=2.9.11",
     "python-dotenv>=1.2.2",
+    "redis>=7.4.0",
     "slowapi>=0.1.9",
     "sqlalchemy>=2.0.49",
 ]
