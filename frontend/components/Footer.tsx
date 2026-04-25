@@ -1,6 +1,6 @@
 "use client"
 
-function Footer() {
+export default function Footer() {
     return (
         <footer style={{ borderTop: "1px solid var(--ink-200)", marginTop: 80, padding: "28px 24px" }}>
             <div
