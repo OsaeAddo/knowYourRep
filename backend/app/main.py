@@ -30,12 +30,10 @@ logger = logging.getLogger(__name__)
 # Add specific logging for CORS
 logging.getLogger("fastapi.middleware.cors").setLevel(logging.DEBUG)
 
+# Create tables on startup if they don't exist
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Create tables on startup if they don't exist
-    # In production, use Alembic migrations instead
-    # async with get_engine().begin() as conn:
-    #     await conn.run_sync(Base.metadata.create_all)
+    setup_query_tracking(get_engine) #Attach slow-query hooks to the DB engine
     yield
     await get_engine().dispose()
 
