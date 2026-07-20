@@ -13,6 +13,9 @@ load_dotenv(dotenv_path=env_path)
 
 from app.core.config import get_settings
 from app.core.database import get_engine, Base
+from app.middleware.performance import PerformanceMiddleware
+from app.middleware.query_tracker import setup_query_tracking
+
 from app.routers.router import api_router
 
 settings = get_settings()
@@ -51,6 +54,8 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
+# ── Middleware (order matters — outermost runs first) ──────────────────────
+app.add_middleware(PerformanceMiddleware)           # times every request
 # CORS
 app.add_middleware(
     CORSMiddleware,
