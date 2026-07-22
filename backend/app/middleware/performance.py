@@ -4,7 +4,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
 from sqlalchemy import text
-from app.core.database import AsyncSessionLocal
+from app.core.database import get_session_factory
 import logging
 
 logger = logging.getLogger("knowyourrep.perf")
@@ -41,7 +41,7 @@ class PerformanceMiddleware(BaseHTTPMiddleware):
 
         # Fire-and-forget log — never block the response
         try:
-            async with AsyncSessionLocal() as session:
+            async with get_session_factory()() as session:
                 await session.execute(
                     text("""
                         INSERT INTO request_logs
@@ -50,12 +50,12 @@ class PerformanceMiddleware(BaseHTTPMiddleware):
                             (:id, :path, :method, :status, :duration, :country)
                     """),
                     {
-                        "id":      str(uuid.uuid4()),
-                        "path":    path,
-                        "method":  method,
-                        "status":  status,
+                        "id":       str(uuid.uuid4()),
+                        "path":     path,
+                        "method":   method,
+                        "status":   status,
                         "duration": round(duration, 2),
-                        "country": country,
+                        "country":  country,
                     },
                 )
                 await session.commit()
