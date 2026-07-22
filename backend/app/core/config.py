@@ -1,5 +1,11 @@
 from pydantic_settings import BaseSettings
 from functools import lru_cache
+from pathlib import Path
+from dotenv import load_dotenv
+
+
+env_path = Path(__file__).parent.parent.parent / ".env" # Points to 'backend/'
+load_dotenv(dotenv_path=env_path)
 
 
 class Settings(BaseSettings):
