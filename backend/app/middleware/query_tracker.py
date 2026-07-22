@@ -2,12 +2,10 @@
 Slow query tracker.
 
 Hooks into SQLAlchemy's engine events to time every DB statement.
-Any query that exceeds SLOW_QUERY_THRESHOLD_MS is logged to the
-slow_query_logs table AND emitted as a WARNING so it appears in
-your server logs immediately.
+Any query exceeding SLOW_QUERY_THRESHOLD_MS is logged to slow_query_logs
+AND emitted as a WARNING so it appears in server logs immediately.
 
-Usage — call setup_query_tracking(engine) once at app startup,
-after the engine is created.
+Call setup_query_tracking(engine) once at app startup.
 """
 
 import time
@@ -15,11 +13,10 @@ import uuid
 import logging
 from sqlalchemy import event, text
 from sqlalchemy.ext.asyncio import AsyncEngine
-from app.core.database import AsyncSessionLocal
 
 logger = logging.getLogger("knowyourrep.slowquery")
 
-SLOW_QUERY_THRESHOLD_MS = 200  # queries slower than this get flagged
+SLOW_QUERY_THRESHOLD_MS = 200
 
 
 def setup_query_tracking(engine: AsyncEngine) -> None:
@@ -55,8 +52,10 @@ def setup_query_tracking(engine: AsyncEngine) -> None:
 
 
 async def _log_slow_query(statement: str, duration_ms: float) -> None:
+    # Import here to avoid circular imports at module load time
+    from app.core.database import get_session_factory
     try:
-        async with AsyncSessionLocal() as session:
+        async with get_session_factory()() as session:
             await session.execute(
                 text("""
                     INSERT INTO slow_query_logs (id, statement, duration_ms)
