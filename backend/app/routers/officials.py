@@ -22,28 +22,42 @@ async def list_officials(
     sort_by: str = Query("name", description="name | rating | rating_count"),
     db: AsyncSession = Depends(get_db),
 ):
-    query = (
-        select(Official)
-        .options(selectinload(Official.region))
-        .where(Official.is_active == True)
-    )
+    cache_key = f"officials:list:{page}:{page_size}:{region}:{assembly_type}:{search}:{sort_by}"
+    hit = cache.get(cache_key)
+    if hit is not None:
+        return hit
+
+    # Build filter conditions once
+    conditions = [Official.is_active == True]
+    joins = []
 
     if region:
-        query = query.join(Region).where(
-            func.lower(Region.name) == region.lower()
-        )
+        joins.append(Region)
+        conditions.append(func.lower(Region.name) == region.lower())
     if assembly_type:
-        query = query.where(Official.assembly_type == assembly_type)
+        conditions.append(Official.assembly_type == assembly_type)
     if search:
         term = f"%{search.lower()}%"
-        query = query.where(
+        conditions.append(
             or_(
                 func.lower(Official.full_name).like(term),
                 func.lower(Official.assembly).like(term),
             )
         )
 
-    # Sorting
+    # DEDICATED count query (no subquery of all columns)
+    count_stmt = select(func.count(Official.id))
+    for j in joins:
+        count_stmt = count_stmt.join(j)
+    count_stmt = count_stmt.where(*conditions)
+    total = (await db.execute(count_stmt)).scalar_one()
+
+    # Data query (same filters + selectinload + sorting)
+    query = select(Official).options(selectinload(Official.region))
+    for j in joins:
+        query = query.join(j)
+    query = query.where(*conditions)
+
     if sort_by == "rating":
         query = query.order_by(Official.rating_avg_overall.desc().nulls_last())
     elif sort_by == "rating_count":
@@ -51,22 +65,18 @@ async def list_officials(
     else:
         query = query.order_by(Official.full_name.asc())
 
-    # Total count
-    count_query = select(func.count()).select_from(query.subquery())
-    total = (await db.execute(count_query)).scalar_one()
+    offset = (page - 1) * page_size #Paginate
+    officials = (await db.execute(query.offset(offset).limit(page_size))).scalars().all()
 
-    # Paginate
-    offset = (page - 1) * page_size
-    query = query.offset(offset).limit(page_size)
-    officials = (await db.execute(query)).scalars().all()
-
-    return PaginatedOfficials(
+    result = PaginatedOfficials(
         total=total,
         page=page,
         page_size=page_size,
         results=[OfficialSummary.model_validate(o) for o in officials],
     )
 
+    cache.set(cache_key, result, ttl_seconds=300) #5min ttl cos directory data changes rarely
+    return result
 
 @router.get("/stats", response_model=StatsOut)
 async def get_stats(db: AsyncSession = Depends(get_db)):
