@@ -146,6 +146,11 @@ async def list_regions(db: AsyncSession = Depends(get_db)):
 
 @router.get("/{official_id}", response_model=OfficialDetail)
 async def get_official(official_id: int, db: AsyncSession = Depends(get_db)):
+    cache_key = f"officials:detail:{official_id}"
+    hit = cache.get(cache_key)
+    if hit is not None:
+        return hit
+
     result = await db.execute(
         select(Official)
         .options(selectinload(Official.region))
@@ -154,4 +159,7 @@ async def get_official(official_id: int, db: AsyncSession = Depends(get_db)):
     official = result.scalar_one_or_none()
     if not official:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Official not found")
-    return OfficialDetail.model_validate(official)
+
+    detail = OfficialDetail.model_validate(official)
+    cache.set(cache_key, detail, ttl_seconds=60) #rating updates will be visible within 60s
+    return detail
