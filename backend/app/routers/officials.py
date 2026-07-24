@@ -134,8 +134,14 @@ async def get_stats(db: AsyncSession = Depends(get_db)):
 
 @router.get("/regions", response_model=list[str])
 async def list_regions(db: AsyncSession = Depends(get_db)):
+    hit = cache.get("officials:regions")
+    if hit is not None:
+        return hit
+
     rows = (await db.execute(select(Region.name).order_by(Region.name))).scalars().all()
-    return rows
+    result = list(rows)
+    cache.set("officials:regions", result, ttl_seconds=86400)# Regions never change — cache for 1 hour
+    return result
 
 
 @router.get("/{official_id}", response_model=OfficialDetail)
