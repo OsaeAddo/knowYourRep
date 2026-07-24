@@ -5,9 +5,10 @@ from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.util import get_remote_address
 from slowapi.errors import RateLimitExceeded
 import logging
+from sqlalchemy import text
 
 from app.core.config import get_settings
-from app.core.database import get_engine, Base
+from app.core.database import get_engine, Base, get_session_factory
 from app.middleware.performance import PerformanceMiddleware
 from app.middleware.query_tracker import setup_query_tracking
 
@@ -31,7 +32,13 @@ logging.getLogger("fastapi.middleware.cors").setLevel(logging.DEBUG)
 # Create tables on startup if they don't exist
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    setup_query_tracking(get_engine) #Attach slow-query hooks to the DB engine
+    setup_query_tracking(get_engine()) #Attach slow-query hooks to the DB engine
+
+    # Warm up the connection pool at startup
+    async with get_session_factory()() as session:
+        await session.execute(text("SELECT 1"))
+        logger.info("Connection pool warmed")
+    
     yield
     await get_engine().dispose()
 
