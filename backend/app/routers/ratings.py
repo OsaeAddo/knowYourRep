@@ -4,6 +4,7 @@ from sqlalchemy import select, func, update
 
 from app.core.database import get_db
 from app.core.security import get_client_ip, hash_ip, require_ghana_ip
+from app.core.cache import cache
 from app.models.models import Official, Rating
 from app.schemas.schemas import (
     MessageOut, PaginatedRatings, RatingCreate, RatingOut
@@ -23,7 +24,6 @@ async def _get_active_official(official_id: int, db: AsyncSession) -> Official:
 
 
 async def _recompute_aggregates(official_id: int, db: AsyncSession) -> None:
-    """Recompute and cache rating averages on the Official row."""
     agg = (
         await db.execute(
             select(
@@ -62,7 +62,6 @@ async def submit_rating(
     ip = get_client_ip(request)
     ip_hash = hash_ip(ip)
 
-    # Check duplicate: one rating per IP per official
     existing = (
         await db.execute(
             select(Rating.id).where(
@@ -89,9 +88,15 @@ async def submit_rating(
         country_code=country_code,
     )
     db.add(rating)
-    await db.flush()  # get rating.id before recompute
+    await db.flush()
     await _recompute_aggregates(official_id, db)
     await db.refresh(rating)
+
+    # Invalidate cached data that includes this official's score
+    cache.delete("officials:stats")
+    cache.delete(f"officials:detail:{official_id}")
+    cache.delete_prefix("officials:list:")  # all directory pages
+
     return RatingOut.model_validate(rating)
 
 
