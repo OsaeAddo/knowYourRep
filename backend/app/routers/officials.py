@@ -1,16 +1,23 @@
+import logging
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, func, or_
+from sqlalchemy import select, func, or_, text
 from sqlalchemy.orm import selectinload
-import logging
 
 from app.core.database import get_db
+from app.core.cache import cache
 from app.models.models import Official, Region, Rating
 from app.schemas.schemas import OfficialDetail, OfficialSummary, PaginatedOfficials, StatsOut
 
 router = APIRouter(prefix="/officials", tags=["officials"])
 
+logging.basicConfig(
+    # filename='myapp.log',
+    level=logging.DEBUG,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s'
+)
 logger = logging.getLogger(__name__)
+
 
 @router.get("", response_model=PaginatedOfficials)
 async def list_officials(
