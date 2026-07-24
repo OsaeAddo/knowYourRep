@@ -80,48 +80,56 @@ async def list_officials(
 
 @router.get("/stats", response_model=StatsOut)
 async def get_stats(db: AsyncSession = Depends(get_db)):
-    total_officials = (
-        await db.execute(select(func.count(Official.id)).where(Official.is_active == True))
-    ).scalar_one()
+    hit = cache.get("officials:stats")
+    if hit is not None:
+        return hit
 
-    total_ratings = (
-        await db.execute(select(func.count(Rating.id)))
-    ).scalar_one()
-
-    rated_officials = (
-        await db.execute(
-            select(func.count(Official.id)).where(
-                Official.is_active == True, Official.rating_count > 0
+    # ONE query with CTEs — replaces 5 round-trips
+    result = await db.execute(text("""
+        WITH 
+            official_counts AS (
+                SELECT 
+                    COUNT(*) FILTER (WHERE is_active) AS total_officials,
+                    COUNT(*) FILTER (WHERE is_active AND rating_count > 0) AS rated_officials
+                FROM officials
+            ),
+            rating_count AS (
+                SELECT COUNT(*) AS total_ratings FROM ratings
+            ),
+            by_region AS (
+                SELECT r.name, COUNT(o.id) AS cnt
+                FROM regions r
+                JOIN officials o ON o.region_id = r.id
+                WHERE o.is_active
+                GROUP BY r.name
+                ORDER BY r.name
+            ),
+            by_type AS (
+                SELECT assembly_type, COUNT(id) AS cnt
+                FROM officials
+                WHERE is_active
+                GROUP BY assembly_type
             )
-        )
-    ).scalar_one()
+        SELECT 
+            (SELECT total_officials FROM official_counts),
+            (SELECT rated_officials FROM official_counts),
+            (SELECT total_ratings FROM rating_count),
+            (SELECT jsonb_object_agg(name, cnt) FROM by_region),
+            (SELECT jsonb_object_agg(assembly_type, cnt) FROM by_type)
+    """))
 
-    region_counts_rows = (
-        await db.execute(
-            select(Region.name, func.count(Official.id))
-            .join(Official, Official.region_id == Region.id)
-            .where(Official.is_active == True)
-            .group_by(Region.name)
-            .order_by(Region.name)
-        )
-    ).all()
-
-    type_counts_rows = (
-        await db.execute(
-            select(Official.assembly_type, func.count(Official.id))
-            .where(Official.is_active == True)
-            .group_by(Official.assembly_type)
-        )
-    ).all()
-
-    return StatsOut(
-        total_officials=total_officials,
-        total_ratings=total_ratings,
-        rated_officials=rated_officials,
+    row = result.one()
+    result = StatsOut(
+        total_officials=row[0],
+        rated_officials=row[1],
+        total_ratings=row[2],
         regions=16,
-        by_region={row[0]: row[1] for row in region_counts_rows},
-        by_assembly_type={row[0]: row[1] for row in type_counts_rows},
+        by_region=row[3] or {},
+        by_assembly_type=row[4] or {},
     )
+
+    cache.set("officials:stats", result, ttl_seconds=300)  
+    return result
 
 
 @router.get("/regions", response_model=list[str])
