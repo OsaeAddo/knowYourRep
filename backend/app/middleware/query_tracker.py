@@ -18,6 +18,18 @@ logger = logging.getLogger("knowyourrep.slowquery")
 
 SLOW_QUERY_THRESHOLD_MS = 200
 
+# Statements containing any of these strings are excluded from tracking.
+# Prevents the monitoring inserts from triggering themselves.
+EXCLUDED_STATEMENTS = (
+    "slow_query_logs",
+    "request_logs",
+)
+
+
+def _is_excluded(statement: str) -> bool:
+    s = statement.lower()
+    return any(term in s for term in EXCLUDED_STATEMENTS)
+
 
 def setup_query_tracking(engine: AsyncEngine) -> None:
     """Attach before/after cursor execute hooks to the sync engine."""
@@ -31,8 +43,11 @@ def setup_query_tracking(engine: AsyncEngine) -> None:
     def after_cursor_execute(conn, cursor, statement, parameters, context, executemany):
         total_ms = (time.perf_counter() - conn.info["query_start_time"].pop()) * 1000
 
+        # Skip monitoring table writes — prevents infinite self-logging cascade
+        if _is_excluded(statement):
+            return
+
         if total_ms >= SLOW_QUERY_THRESHOLD_MS:
-            # Truncate for storage — full queries can be huge
             short = statement.strip()[:500]
 
             logger.warning(
@@ -41,18 +56,16 @@ def setup_query_tracking(engine: AsyncEngine) -> None:
                 short[:120].replace("\n", " "),
             )
 
-            # Async log to DB — best effort
             import asyncio
             try:
                 loop = asyncio.get_event_loop()
                 if loop.is_running():
                     loop.create_task(_log_slow_query(short, total_ms))
             except RuntimeError:
-                pass  # no event loop — skip DB log, warning already emitted
+                pass
 
 
 async def _log_slow_query(statement: str, duration_ms: float) -> None:
-    # Import here to avoid circular imports at module load time
     from app.core.database import get_session_factory
     try:
         async with get_session_factory()() as session:
