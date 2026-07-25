@@ -39,6 +39,7 @@ export interface Rating {
   is_flagged: boolean;
   country_code: string | null;
   created_at: string;
+  flag_reason: string;
 }
 
 export interface RatingCreate {
@@ -82,4 +83,43 @@ export interface OfficialsFilters {
   assembly_type: AssemblyType;
   search: string;
   sort_by: SortBy;
+}
+
+
+// ── Admin types ────────────────────────────────────────────────────────────
+
+export interface AdminRegion {
+  id: number;
+  name: string;
+}
+
+export interface OfficialCreate {
+  full_name: string;
+  title: string;
+  assembly: string;
+  assembly_type: "Metropolitan" | "Municipal" | "District";
+  region_id: number;
+  date_appointed?: string;
+  photo_url?: string;
+  is_active: boolean;
+  notes?: string;
+}
+
+export interface OfficialUpdate {
+  full_name?: string;
+  title?: string;
+  assembly?: string;
+  assembly_type?: "Metropolitan" | "Municipal" | "District";
+  region_id?: number;
+  date_appointed?: string;
+  photo_url?: string;
+  is_active?: boolean;
+  notes?: string;
+}
+
+export interface PaginatedFlaggedRatings {
+  total: number;
+  page: number;
+  page_size: number;
+  results: Rating[];
 }
