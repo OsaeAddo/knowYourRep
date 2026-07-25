@@ -63,10 +63,10 @@ export default function OfficialCard({ official }: Props) {
         ) : (
           <div
             style={{
-              width: 48, height: 48,
+              width: 42, height: 42,
               borderRadius: "50%",
-              background: palette.bg,
-              color: palette.text,
+              background: "rgba(138, 128, 112, 0.094)",
+              color: "rgb(138, 128, 112)",
               display: "flex", alignItems: "center", justifyContent: "center",
               fontFamily: "DM Serif Display, serif",
               fontSize: 16,
