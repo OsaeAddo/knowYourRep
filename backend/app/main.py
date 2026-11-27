@@ -27,12 +27,36 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
+
+def validate_runtime_config(settings) -> None:
+    """Fail fast on unsafe production configuration and warn on risky defaults."""
+    if settings.environment != "development":
+        if not settings.ipinfo_token:
+            raise RuntimeError(
+                "IPINFO_TOKEN must be set when ENVIRONMENT is not 'development'. "
+                "The Ghana-only geo-gate cannot work reliably without it."
+            )
+        if not settings.trusted_proxy_list:
+            logger.warning(
+                "TRUSTED_PROXIES is empty. If this app runs behind a reverse proxy "
+                "or CDN, every client will resolve to the proxy IP, which breaks "
+                "rate limiting and duplicate-rating detection. Set the platform's "
+                "proxy IPs/CIDRs."
+            )
+    else:
+        logger.info(
+            "ENVIRONMENT=development: the Ghana-only geo-gate is bypassed for all requests."
+        )
+
+
 # Add specific logging for CORS
 logging.getLogger("fastapi.middleware.cors").setLevel(logging.DEBUG)
 
 # Create tables on startup if they don't exist
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_runtime_config(get_settings())
+
     setup_query_tracking(get_engine()) #Attach slow-query hooks to the DB engine
 
     # Warm up the connection pool at startup

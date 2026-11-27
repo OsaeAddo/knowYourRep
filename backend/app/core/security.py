@@ -5,6 +5,7 @@ import logging
 import httpx
 from fastapi import Header, HTTPException, Request, status
 
+from app.core.cache import cache
 from app.core.config import get_settings
 
 logger = logging.getLogger(__name__)
@@ -93,12 +94,18 @@ def get_client_ip(request: Request) -> str:
 async def get_country_code(ip: str) -> str | None:
     """
     Look up the country code for an IP via ipinfo.io.
-    Returns None on failure so the caller can decide to block or allow.
+    Successful lookups are cached for ``IPINFO_CACHE_TTL`` seconds. Returns
+    None on failure so the caller can decide to block or allow.
     """
     settings = get_settings()
     if ip in ("127.0.0.1", "::1", "testclient"):
         # Allow localhost in dev — set ENVIRONMENT=development to bypass geo-gate
         return "GH" if settings.environment == "development" else None
+
+    cache_key = f"geo:country:{ip}"
+    cached = cache.get(cache_key)
+    if cached is not None:
+        return cached
 
     token = settings.ipinfo_token
     url = f"https://ipinfo.io/{ip}/json"
@@ -109,9 +116,17 @@ async def get_country_code(ip: str) -> str | None:
             resp = await client.get(url, params=params)
             resp.raise_for_status()
             data = resp.json()
-            return data.get("country")
-    except Exception:
+    except Exception as exc:
+        logger.warning("ipinfo lookup failed for %s: %s", ip, exc)
         return None
+
+    country = data.get("country")
+    if not country:
+        logger.warning("ipinfo returned no country for %s", ip)
+        return None
+
+    cache.set(cache_key, country, settings.ipinfo_cache_ttl)
+    return country
 
 
 async def require_ghana_ip(request: Request) -> str:
@@ -121,10 +136,12 @@ async def require_ghana_ip(request: Request) -> str:
     """
     settings = get_settings()
     if settings.environment == "development":
+        request.state.country_code = "GH"
         return "GH"
 
     ip = get_client_ip(request)
     country = await get_country_code(ip)
+    request.state.country_code = country
 
     if country not in settings.allowed_countries_list:
         raise HTTPException(
