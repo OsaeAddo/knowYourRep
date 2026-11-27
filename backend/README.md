@@ -117,6 +117,12 @@ uv run uvicorn app.main:app --reload
 API available at: <http://localhost:8000>
 Interactive docs: <http://localhost:8000/docs>
 
+### 7. Run the tests
+
+```bash
+uv run pytest
+```
+
 ---
 
 ## API reference
@@ -183,9 +189,13 @@ Only `score_overall` is required. The dimension scores and comment are optional.
 
 ## Key design decisions
 
-**Anonymous ratings** — no user accounts. One rating per IP per official, enforced at both application and database level (unique constraint on `official_id + ip_hash`). IP is SHA-256 hashed before storage — the raw IP is never persisted.
+**Anonymous ratings** — no user accounts. One rating per IP per official, enforced at both application and database level (unique constraint on `official_id + ip_hash`). IP is SHA-256 hashed before storage — the raw IP is never persisted. A user cannot change a rating once submitted; a `PATCH` keyed on `ip_hash` would be a separate feature.
 
-**Geo-gate** — ratings endpoint checks IP country via ipinfo.io. In `ENVIRONMENT=development` mode, the gate is bypassed so you can test locally. On production, non-GH IPs receive a 403.
+**Rate limiting** — `POST /officials/{id}/ratings` is limited to `RATE_LIMIT_MAX` requests per `RATE_LIMIT_WINDOW` seconds per client IP (defaults: 5 per 60s). This is site-wide burst protection and is independent of the permanent one-rating-per-official rule. Counters live in process memory by default; set `RATE_LIMIT_STORAGE_URI` (for example Redis) when running multiple workers, otherwise each worker keeps its own counters.
+
+**Trusted proxies** — forwarding headers (`X-Forwarded-For`, `X-Real-IP`) are only honoured when the immediate peer is listed in `TRUSTED_PROXIES` (comma-separated IPs/CIDRs). Behind Render or another proxy, set this to the platform's proxy ranges; otherwise every client resolves to the proxy IP and rate limiting plus duplicate detection break. When the app is directly exposed, leave it empty.
+
+**Geo-gate** — the ratings endpoint checks the client IP country via ipinfo.io. `TRUSTED_PROXIES` determines which IP is checked. Successful lookups are cached for `IPINFO_CACHE_TTL` seconds (default 3600); failures are not cached and remain fail-closed. In `ENVIRONMENT=development` mode the gate is bypassed so you can test locally. In production, startup fails fast when `IPINFO_TOKEN` is missing, and non-GH IPs receive a 403.
 
 **Cached aggregates** — `rating_avg_*` and `rating_count` are stored on the `officials` table and updated on every rating submission or moderation action. This keeps the directory listing fast without expensive `AVG()` joins on every read.
 

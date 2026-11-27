@@ -1,6 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update
+from sqlalchemy.exc import IntegrityError
 
 from app.core.database import get_db
 from app.core.limiter import limiter
@@ -95,7 +96,15 @@ async def submit_rating(
         country_code=country_code,
     )
     db.add(rating)
-    await db.flush()
+    try:
+        await db.flush()
+    except IntegrityError:
+        # Lost the race against the UNIQUE(official_id, ip_hash) constraint.
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="You have already rated this official.",
+        )
     await _recompute_aggregates(official_id, db)
     await db.refresh(rating)
 
