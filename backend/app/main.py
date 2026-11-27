@@ -1,14 +1,14 @@
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import Limiter, _rate_limit_exceeded_handler
-from slowapi.util import get_remote_address
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 import logging
 from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.database import get_engine, Base, get_session_factory
+from app.core.limiter import limiter
 from app.core.metrics import APP_INFO
 from app.middleware.performance import PerformanceMiddleware
 from app.middleware.prometheus_metrics import PrometheusMiddleware
@@ -18,8 +18,6 @@ from app.routers.metrics import router as metrics_router
 from app.routers.router import api_router
 
 settings = get_settings()
-
-limiter = Limiter(key_func=get_remote_address)
 
 # Enable debug logging
 logging.basicConfig(
