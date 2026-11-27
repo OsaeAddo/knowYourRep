@@ -15,8 +15,10 @@ class Settings(BaseSettings):
     rate_limit_window: int = 86400
     allowed_countries: str = "GH"
     ipinfo_token: str = ""
+    ipinfo_cache_ttl: int = 3600
     cors_origins: str = "http://localhost:3000"
     environment: str = "development"
+    trusted_proxies: str = ""
 
     @property
     def cors_origins_list(self) -> list[str]:
@@ -25,6 +27,10 @@ class Settings(BaseSettings):
     @property
     def allowed_countries_list(self) -> list[str]:
         return [c.strip().upper() for c in self.allowed_countries.split(",")]
+
+    @property
+    def trusted_proxy_list(self) -> list[str]:
+        return [p.strip() for p in self.trusted_proxies.split(",") if p.strip()]
 
     # class Config:
     #     env_file = ".env"
