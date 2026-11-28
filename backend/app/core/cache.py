@@ -12,6 +12,8 @@ import asyncio
 from typing import Any, Callable, Optional
 from functools import wraps
 
+from app.core.metrics import CACHE_HITS_TOTAL, CACHE_MISSES_TOTAL
+
 
 class TTLCache:
     def __init__(self):
@@ -19,11 +21,14 @@ class TTLCache:
 
     def get(self, key: str) -> Optional[Any]:
         if key not in self._store:
+            CACHE_MISSES_TOTAL.labels(cache_name="memory").inc()
             return None
         value, expires_at = self._store[key]
         if time.monotonic() > expires_at:
+            CACHE_MISSES_TOTAL.labels(cache_name="memory").inc()
             del self._store[key]
             return None
+        CACHE_HITS_TOTAL.labels(cache_name="memory").inc()
         return value
 
     def set(self, key: str, value: Any, ttl_seconds: int) -> None:

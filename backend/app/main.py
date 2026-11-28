@@ -9,9 +9,12 @@ from sqlalchemy import text
 
 from app.core.config import get_settings
 from app.core.database import get_engine, Base, get_session_factory
+from app.core.metrics import APP_INFO
 from app.middleware.performance import PerformanceMiddleware
+from app.middleware.prometheus_metrics import PrometheusMiddleware
 from app.middleware.query_tracker import setup_query_tracking
 
+from app.routers.metrics import router as metrics_router
 from app.routers.router import api_router
 
 settings = get_settings()
@@ -56,7 +59,8 @@ app = FastAPI(
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 
-# ── Middleware (order matters — outermost runs first) ──────────────────────
+# ── Middleware (order matters — outermost runs first)
+app.add_middleware(PrometheusMiddleware)
 app.add_middleware(PerformanceMiddleware)           # times every request
 # CORS
 app.add_middleware(
@@ -78,7 +82,11 @@ async def log_requests(request: Request, call_next):
 
 
 # Routers
+api_router.include_router(metrics_router)
 app.include_router(api_router, prefix="/api/v1")
+
+# Set version metric once
+APP_INFO.labels(version="1.0.0").set(1)
 
 @app.get("/", tags=["health"])
 async def root():
