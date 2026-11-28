@@ -19,7 +19,7 @@ class PerformanceMiddleware(BaseHTTPMiddleware):
       - HTTP method
       - status code
       - duration_ms  (wall-clock time for the full request)
-      - client country (from X-Country-Code header set by geo-gate, if present)
+      - client country (set on request.state by the geo-gate, if present)
 
     Skips logging for: /health, /docs, /redoc, /openapi.json
     """
@@ -37,7 +37,7 @@ class PerformanceMiddleware(BaseHTTPMiddleware):
         path    = _normalise_path(request.url.path)
         method  = request.method
         status  = response.status_code
-        country = request.headers.get("X-Country-Code")
+        country = getattr(request.state, "country_code", None)
 
         # Fire-and-forget log — never block the response
         try:
