@@ -3,7 +3,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func, update
 
 from app.core.database import get_db
+from app.core.limiter import limiter
 from app.core.security import get_client_ip, hash_ip, require_ghana_ip
+from app.core.config import get_settings
 from app.core.cache import cache
 from app.models.models import Official, Rating
 from app.schemas.schemas import (
@@ -50,6 +52,11 @@ async def _recompute_aggregates(official_id: int, db: AsyncSession) -> None:
 
 
 @router.post("", response_model=RatingOut, status_code=status.HTTP_201_CREATED)
+@limiter.limit(
+    lambda: (
+        f"{get_settings().rate_limit_max}/{get_settings().rate_limit_window}seconds"
+    )
+)
 async def submit_rating(
     official_id: int,
     payload: RatingCreate,

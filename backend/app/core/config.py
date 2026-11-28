@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     admin_secret_key: str
     rate_limit_max: int = 1
     rate_limit_window: int = 86400
+    rate_limit_storage_uri: str = ""
     allowed_countries: str = "GH"
     ipinfo_token: str = ""
     ipinfo_cache_ttl: int = 3600
